@@ -1,0 +1,44 @@
+{
+  "name": "Local GPU Tools Library",
+  "library_schema_version": "0.10.0",
+  "settings": [],
+  "metadata": {
+    "author": "Custom",
+    "description": "Local GPU tool nodes - Depth Estimation, Pose Extraction",
+    "library_version": "0.1.0",
+    "engine_version": "0.89.0",
+    "tags": ["local", "gpu", "depth", "pose", "tools"],
+    "dependencies": {
+      "pip_dependencies": ["requests", "pillow>=11.0.0"]
+    },
+    "declarations": []
+  },
+  "widgets": [],
+  "categories": [],
+  "nodes": [
+    {
+      "class_name": "DepthExtractor",
+      "file_path": "griptape_nodes_library/image/depth_extractor.py",
+      "metadata": {
+        "category": "Image Nodes",
+        "description": "Extract depth map from image using Depth Anything V2.",
+        "display_name": "Depth Extractor",
+        "icon": "layers",
+        "tags": ["image", "depth", "local", "tools"]
+      }
+    },
+    {
+      "class_name": "PoseExtractor",
+      "file_path": "griptape_nodes_library/image/pose_extractor.py",
+      "metadata": {
+        "category": "Image Nodes",
+        "description": "Extract human pose skeleton using DWPose or OpenPose.",
+        "display_name": "Pose Extractor",
+        "icon": "user",
+        "tags": ["image", "pose", "openpose", "local", "tools"]
+      }
+    }
+  ],
+  "workflows": [],
+  "is_default_library": false
+}

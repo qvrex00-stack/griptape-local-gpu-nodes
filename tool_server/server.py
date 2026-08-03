@@ -1,6 +1,6 @@
 """
 Griptape Tool Server - server.py
-Depth Estimation + Pose Extraction local inference server
+Depth Estimation + Pose Extraction + Pose Smoothing + Video Blending
 
 Port: 8089
 Usage: python server.py
@@ -56,6 +56,8 @@ def unload_idle_models():
                 pass
 
 
+# Request / Response Models
+
 class DepthRequest(BaseModel):
     image_b64: str
     model_size: str = "small"
@@ -85,6 +87,47 @@ class PoseVideoRequest(BaseModel):
     fps: float = 0
 
 
+class PoseSmoothVideoRequest(BaseModel):
+    video_path: str
+    include_body: bool = True
+    include_hand: bool = False
+    include_face: bool = False
+    fps: float = 0
+    smooth_method: str = "gaussian"
+    smooth_window: int = 5
+    jump_threshold: float = 0.05
+    confidence_threshold: float = 0.3
+
+
+class PoseSmoothVideoResponse(BaseModel):
+    video_path: str
+    video_ext: str = "mp4"
+    frame_count: int
+    fps: float
+    width: int
+    height: int
+    smoothed_keypoints_count: int = 0
+    info: str = ""
+
+
+class BlendVideoRequest(BaseModel):
+    depth_video_path: str
+    pose_video_path: str
+    alpha: float = 0.5
+    fps: float = 0
+
+
+class BlendVideoResponse(BaseModel):
+    video_path: str
+    video_ext: str = "mp4"
+    frame_count: int
+    fps: float
+    width: int
+    height: int
+    alpha: float
+    info: str = ""
+
+
 class ToolResponse(BaseModel):
     image_b64: str
     width: int
@@ -102,6 +145,8 @@ class VideoResponse(BaseModel):
     height: int
     info: str = ""
 
+
+# Helpers
 
 def b64_to_pil(b64_str):
     from PIL import Image
@@ -139,7 +184,6 @@ def extract_frames(video_path: str):
 
 
 def frames_to_video(frames, output_path: str, fps: float):
-    """Save PIL Image list as H264 video"""
     import cv2
     import numpy as np
     import subprocess
@@ -157,7 +201,6 @@ def frames_to_video(frames, output_path: str, fps: float):
         out.write(frame_bgr)
     out.release()
 
-    # Convert to H264 using ffmpeg
     try:
         import static_ffmpeg
         static_ffmpeg.add_paths()
@@ -245,6 +288,45 @@ def process_pose_frame(pil_image, estimator, include_body, include_hand, include
     return output.resize(pil_image.size, Image.Resampling.LANCZOS)
 
 
+def smooth_keypoint_sequence(coords_seq, method="gaussian", window=5):
+    import numpy as np
+    n = len(coords_seq)
+    arr = np.array(coords_seq, dtype=float)
+    valid_mask = ~np.isnan(arr)
+    if valid_mask.sum() < 2:
+        arr = np.where(np.isnan(arr), 0.0, arr)
+    else:
+        indices = np.arange(n)
+        arr = np.interp(indices, indices[valid_mask], arr[valid_mask])
+    w = window if window % 2 == 1 else window + 1
+    w = max(3, min(w, n))
+    try:
+        if method == "savgol":
+            from scipy.signal import savgol_filter
+            smoothed = savgol_filter(arr, w, min(3, w - 1))
+        else:
+            from scipy.ndimage import gaussian_filter1d
+            smoothed = gaussian_filter1d(arr, sigma=w / 3.0)
+    except ImportError:
+        kernel = np.ones(w) / w
+        pad = w // 2
+        smoothed = np.convolve(np.pad(arr, pad, mode="edge"), kernel, mode="valid")[:n]
+    return smoothed.tolist()
+
+
+def detect_jump_frames(coords_seq, frame_size, threshold):
+    import numpy as np
+    arr = np.array(coords_seq, dtype=float)
+    limit = threshold * frame_size
+    jump_indices = set()
+    for i in range(1, len(arr) - 1):
+        if abs(arr[i] - arr[i-1]) > limit or abs(arr[i] - arr[i+1]) > limit:
+            jump_indices.add(i)
+    return jump_indices
+
+
+# Lifespan
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
@@ -267,11 +349,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Griptape Tool Server",
-    description="Depth Estimation + Pose Extraction (image & video)",
-    version="1.1.0",
+    description="Depth Estimation + Pose Extraction + Pose Smoothing + Video Blending",
+    version="1.3.0",
     lifespan=lifespan
 )
 
+
+# Endpoints
 
 @app.get("/health")
 def health():
@@ -329,13 +413,12 @@ def depth_video(req: DepthVideoRequest):
         for i, frame in enumerate(frames):
             processed.append(process_depth_frame(frame.convert("RGB"), pipeline, req.colorize))
             if (i + 1) % 10 == 0:
-                logger.info(f"  Depth: {i+1}/{len(frames)} frames")
+                logger.info(f"  Depth: {i+1}/{len(frames)}")
         out_dir = os.path.dirname(req.video_path)
         out_name = os.path.splitext(os.path.basename(req.video_path))[0] + "_depth.mp4"
         out_path = os.path.join(out_dir, out_name)
         frames_to_video(processed, out_path, fps)
         w, h = processed[0].size
-        logger.info(f"Depth video complete: {len(processed)} frames -> {out_path}")
         return VideoResponse(video_path=out_path, video_ext="mp4", frame_count=len(processed), fps=fps, width=w, height=h, info=f"model={req.model_size}")
     except Exception as e:
         logger.error(f"Depth video failed: {e}")
@@ -357,16 +440,150 @@ def pose_video(req: PoseVideoRequest):
         for i, frame in enumerate(frames):
             processed.append(process_pose_frame(frame.convert("RGB"), estimator, req.include_body, req.include_hand, req.include_face))
             if (i + 1) % 10 == 0:
-                logger.info(f"  Pose: {i+1}/{len(frames)} frames")
+                logger.info(f"  Pose: {i+1}/{len(frames)}")
         out_dir = os.path.dirname(req.video_path)
         out_name = os.path.splitext(os.path.basename(req.video_path))[0] + "_pose.mp4"
         out_path = os.path.join(out_dir, out_name)
         frames_to_video(processed, out_path, fps)
         w, h = processed[0].size
-        logger.info(f"Pose video complete: {len(processed)} frames -> {out_path}")
         return VideoResponse(video_path=out_path, video_ext="mp4", frame_count=len(processed), fps=fps, width=w, height=h, info=f"body={req.include_body},hand={req.include_hand},face={req.include_face}")
     except Exception as e:
         logger.error(f"Pose video failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/pose_smooth_video", response_model=PoseSmoothVideoResponse)
+def pose_smooth_video(req: PoseSmoothVideoRequest):
+    import numpy as np
+    from controlnet_aux.open_pose import PoseResult, BodyResult, draw_poses
+    from controlnet_aux.open_pose.body import Keypoint
+
+    try:
+        if not os.path.exists(req.video_path):
+            raise ValueError(f"Video file not found: {req.video_path}")
+        frames, orig_fps = extract_frames(req.video_path)
+        fps = req.fps if req.fps > 0 else orig_fps
+        n_frames = len(frames)
+        if not frames:
+            raise ValueError(f"No frames extracted from: {req.video_path}")
+        w, h = frames[0].size
+        logger.info(f"Pose smooth: {n_frames} frames, {fps:.2f} fps, {w}x{h}, method={req.smooth_method}, window={req.smooth_window}")
+        estimator = load_pose_model()
+
+        all_poses = []
+        for i, frame in enumerate(frames):
+            try:
+                poses = estimator.detect_poses(np.array(frame.convert("RGB")), include_hand=req.include_hand, include_face=req.include_face)
+            except Exception:
+                poses = []
+            all_poses.append(poses)
+            if (i + 1) % 10 == 0:
+                logger.info(f"  Detected: {i+1}/{n_frames}")
+
+        max_people = max((len(p) for p in all_poses), default=0)
+        if max_people == 0:
+            raise ValueError("No poses detected in any frame.")
+        N_KP = 18
+        smoothed_count = 0
+        kp_x = np.full((n_frames, max_people, N_KP), np.nan)
+        kp_y = np.full((n_frames, max_people, N_KP), np.nan)
+
+        for fi, poses in enumerate(all_poses):
+            for pi, pose in enumerate(poses[:max_people]):
+                for ki, kp in enumerate(pose.body.keypoints[:N_KP]):
+                    if kp is not None and kp.x > 1e-6 and kp.y > 1e-6:
+                        kp_x[fi, pi, ki] = kp.x
+                        kp_y[fi, pi, ki] = kp.y
+
+        smoothed_x, smoothed_y = kp_x.copy(), kp_y.copy()
+        for pi in range(max_people):
+            for ki in range(N_KP):
+                jx = detect_jump_frames(kp_x[:, pi, ki].tolist(), 1.0, req.jump_threshold)
+                jy = detect_jump_frames(kp_y[:, pi, ki].tolist(), 1.0, req.jump_threshold)
+                for fi in jx | jy:
+                    smoothed_x[fi, pi, ki] = np.nan
+                    smoothed_y[fi, pi, ki] = np.nan
+                smoothed_count += len(jx | jy)
+                smoothed_x[:, pi, ki] = smooth_keypoint_sequence(smoothed_x[:, pi, ki].tolist(), req.smooth_method, req.smooth_window)
+                smoothed_y[:, pi, ki] = smooth_keypoint_sequence(smoothed_y[:, pi, ki].tolist(), req.smooth_method, req.smooth_window)
+        logger.info(f"  Smoothed {smoothed_count} keypoint-frames")
+
+        from PIL import Image
+        rendered_frames = []
+        for fi in range(n_frames):
+            rebuilt = []
+            for pi, orig in enumerate(all_poses[fi][:max_people]):
+                kps = []
+                for ki in range(N_KP):
+                    sx, sy = smoothed_x[fi, pi, ki], smoothed_y[fi, pi, ki]
+                    kps.append(None if (np.isnan(sx) or np.isnan(sy)) else Keypoint(x=float(sx), y=float(sy)))
+                rebuilt.append(PoseResult(
+                    body=BodyResult(keypoints=kps, total_score=orig.body.total_score, total_parts=orig.body.total_parts),
+                    left_hand=orig.left_hand, right_hand=orig.right_hand, face=orig.face,
+                ))
+            canvas = draw_poses(rebuilt, h, w, draw_body=req.include_body, draw_hand=req.include_hand, draw_face=req.include_face)
+            rendered_frames.append(Image.fromarray(canvas))
+            if (fi + 1) % 10 == 0:
+                logger.info(f"  Rendered: {fi+1}/{n_frames}")
+
+        out_dir = os.path.dirname(req.video_path)
+        out_name = os.path.splitext(os.path.basename(req.video_path))[0] + "_pose_smooth.mp4"
+        out_path = os.path.join(out_dir, out_name)
+        frames_to_video(rendered_frames, out_path, fps)
+        logger.info(f"Pose smooth done: {n_frames} frames -> {out_path} (smoothed {smoothed_count})")
+        return PoseSmoothVideoResponse(
+            video_path=out_path, video_ext="mp4", frame_count=n_frames, fps=fps,
+            width=w, height=h, smoothed_keypoints_count=smoothed_count,
+            info=f"method={req.smooth_method}, window={req.smooth_window}, smoothed={smoothed_count}",
+        )
+    except Exception as e:
+        logger.error(f"Pose smooth video failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/blend_video", response_model=BlendVideoResponse)
+def blend_video(req: BlendVideoRequest):
+    """Depth + Pose 영상을 알파 블렌딩: result = depth*(1-alpha) + pose*alpha"""
+    import numpy as np
+    from PIL import Image
+
+    try:
+        if not os.path.exists(req.depth_video_path):
+            raise ValueError(f"Depth video not found: {req.depth_video_path}")
+        if not os.path.exists(req.pose_video_path):
+            raise ValueError(f"Pose video not found: {req.pose_video_path}")
+
+        alpha = max(0.0, min(1.0, req.alpha))
+        depth_frames, depth_fps = extract_frames(req.depth_video_path)
+        pose_frames, _ = extract_frames(req.pose_video_path)
+
+        if not depth_frames or not pose_frames:
+            raise ValueError("Failed to extract frames from one or both videos")
+
+        fps = req.fps if req.fps > 0 else depth_fps
+        n_frames = min(len(depth_frames), len(pose_frames))
+        w, h = depth_frames[0].size
+        logger.info(f"Blend video: {n_frames} frames, alpha={alpha}, {w}x{h}")
+
+        blended_frames = []
+        for i in range(n_frames):
+            d = np.array(depth_frames[i].convert("RGB"), dtype=np.float32)
+            p = np.array(pose_frames[i].convert("RGB").resize((w, h), Image.Resampling.LANCZOS), dtype=np.float32)
+            blended_frames.append(Image.fromarray(np.clip(d * (1.0 - alpha) + p * alpha, 0, 255).astype(np.uint8)))
+            if (i + 1) % 10 == 0:
+                logger.info(f"  Blended: {i+1}/{n_frames}")
+
+        depth_name = os.path.splitext(os.path.basename(req.depth_video_path))[0]
+        out_path = os.path.join(os.path.dirname(req.depth_video_path), f"{depth_name}_blend{int(alpha*100)}.mp4")
+        frames_to_video(blended_frames, out_path, fps)
+        logger.info(f"Blend done: {n_frames} frames -> {out_path}")
+        return BlendVideoResponse(
+            video_path=out_path, video_ext="mp4", frame_count=n_frames,
+            fps=fps, width=w, height=h, alpha=alpha,
+            info=f"alpha={alpha}, depth={len(depth_frames)}, pose={len(pose_frames)}",
+        )
+    except Exception as e:
+        logger.error(f"Blend video failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

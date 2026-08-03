@@ -1,0 +1,77 @@
+{
+  "name": "Local GPU Model Server Library",
+  "library_schema_version": "0.10.0",
+  "settings": [],
+  "metadata": {
+    "author": "Custom",
+    "description": "Local GPU nodes using model_server (FLUX.2-klein, FLUX.1-Kontext, LaMa) - port 8088",
+    "library_version": "0.1.0",
+    "engine_version": "0.89.0",
+    "tags": ["local", "gpu", "flux", "kontext", "lama", "image"],
+    "dependencies": {
+      "pip_dependencies": ["requests", "pillow>=11.0.0"]
+    },
+    "declarations": []
+  },
+  "widgets": [],
+  "categories": [],
+  "nodes": [
+    {
+      "class_name": "LocalImageGeneration",
+      "file_path": "nodes/local_image_generation.py",
+      "metadata": {
+        "category": "Image Nodes",
+        "description": "Generate images locally using FLUX.2-klein (via local model server).",
+        "display_name": "Local Image Generation",
+        "icon": "image",
+        "tags": ["image", "generation", "local", "flux", "diffusion"]
+      }
+    },
+    {
+      "class_name": "LocalImageInpaint",
+      "file_path": "nodes/local_image_inpaint.py",
+      "metadata": {
+        "category": "Image Nodes",
+        "description": "Inpaint images locally using FLUX.2-klein (via local model server).",
+        "display_name": "Local Image Inpaint",
+        "icon": "brush",
+        "tags": ["image", "inpaint", "local", "flux", "diffusion"]
+      }
+    },
+    {
+      "class_name": "LocalImageKontext",
+      "file_path": "nodes/local_image_kontext.py",
+      "metadata": {
+        "category": "Image Nodes",
+        "description": "FLUX.1-Kontext-dev: reference image + prompt -> style-consistent image. Supports illustration, 3D render, photo.",
+        "display_name": "Local Image Kontext",
+        "icon": "image",
+        "tags": ["image", "kontext", "reference", "local", "flux", "style"]
+      }
+    },
+    {
+      "class_name": "LocalObjectRemover",
+      "file_path": "nodes/local_object_remover.py",
+      "metadata": {
+        "category": "Image Nodes",
+        "description": "Remove objects from images locally using LaMa (via local model server).",
+        "display_name": "Local Object Remover",
+        "icon": "eraser",
+        "tags": ["image", "remove", "local", "lama"]
+      }
+    },
+    {
+      "class_name": "ImageUpscaler",
+      "file_path": "nodes/image_upscaler.py",
+      "metadata": {
+        "category": "Image Nodes",
+        "description": "Upscale images using Real-ESRGAN (via local model server). Fast, high-quality, no prompt needed.",
+        "display_name": "Image Upscaler",
+        "icon": "image-upscale",
+        "tags": ["image", "upscale", "realesrgan", "local", "enhance"]
+      }
+    }
+  ],
+  "workflows": [],
+  "is_default_library": false
+}

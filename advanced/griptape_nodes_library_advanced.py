@@ -55,6 +55,8 @@ class GriptapeNodesLibraryAdvanced(AdvancedNodeLibrary):
         _start_model_server()
         # Auto-start tool server
         _start_tool_server()
+        # Auto-start wan video generation server
+        _start_wan_server()
 
 
 def _start_model_server() -> None:
@@ -154,3 +156,51 @@ def _start_tool_server() -> None:
             logger.warning(f"[ToolServer] Failed to start: {e}")
 
     threading.Thread(target=run_tool_server, daemon=True).start()
+
+
+def _start_wan_server() -> None:
+    """Auto-start Wan video generation server when Griptape loads (port 8090)"""
+    import subprocess
+    import sys
+    import os
+    import threading
+
+    server_dir = os.environ.get(
+        "GRIPTAPE_WAN_SERVER_DIR",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "video_gen_server")
+    )
+    server_dir = os.path.normpath(server_dir)
+
+    if sys.platform == "win32":
+        server_python = os.path.join(server_dir, ".venv", "Scripts", "python.exe")
+    else:
+        server_python = os.path.join(server_dir, ".venv", "bin", "python")
+
+    server_script = os.path.join(server_dir, "server.py")
+    health_url = "http://127.0.0.1:8090/health"
+
+    try:
+        import urllib.request
+        urllib.request.urlopen(health_url, timeout=2)
+        logger.info("[WanServer] Already running at http://127.0.0.1:8090")
+        return
+    except Exception:
+        pass
+
+    if not os.path.exists(server_python) or not os.path.exists(server_script):
+        logger.warning(f"[WanServer] Server not found at: {server_dir}")
+        logger.warning("[WanServer] Set GRIPTAPE_WAN_SERVER_DIR env var to override path")
+        return
+
+    def run_wan_server():
+        try:
+            logger.info(f"[WanServer] Starting from: {server_dir}")
+            kwargs = {"cwd": server_dir}
+            if sys.platform == "win32":
+                kwargs["creationflags"] = subprocess.CREATE_NEW_CONSOLE
+            subprocess.Popen([server_python, server_script], **kwargs)
+            logger.info("[WanServer] Started at http://127.0.0.1:8090")
+        except Exception as e:
+            logger.warning(f"[WanServer] Failed to start: {e}")
+
+    threading.Thread(target=run_wan_server, daemon=True).start()

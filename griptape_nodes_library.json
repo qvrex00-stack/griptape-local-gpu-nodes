@@ -6252,63 +6252,6 @@
           "file"
         ]
       }
-    },
-    {
-      "class_name": "LocalImageGeneration",
-      "file_path": "griptape_nodes_library/image/local_image_generation.py",
-      "metadata": {
-        "category": "Image Nodes",
-        "description": "Generate images locally using GPU accelerated diffusion pipelines.",
-        "display_name": "Local Image Generation",
-        "icon": "image",
-        "tags": [
-          "image",
-          "generation",
-          "local",
-          "flux",
-          "diffusion"
-        ]
-      }
-    },
-    {
-      "class_name": "LocalImageGeneration",
-      "file_path": "griptape_nodes_library/image/local_image_generation.py",
-      "metadata": {
-        "category": "Image Nodes",
-        "description": "Generate images locally using FLUX.2-klein (via local model server).",
-        "display_name": "Local Image Generation",
-        "icon": "image",
-        "tags": ["image", "generation", "local", "flux", "diffusion"]
-      }
-    },
-    {
-      "class_name": "LocalImageInpaint",
-      "file_path": "griptape_nodes_library/image/local_image_inpaint.py",
-      "metadata": {
-        "category": "Image Nodes",
-        "description": "Inpaint images locally using FLUX.2-klein (via local model server).",
-        "display_name": "Local Image Inpaint",
-        "icon": "brush",
-        "tags": ["image", "inpaint", "local", "flux", "diffusion"]
-      }
-    },
-    {
-      "class_name": "LocalImageInpaint",
-      "file_path": "griptape_nodes_library/image/local_image_inpaint.py",
-      "metadata": {
-        "category": "Image Nodes",
-        "description": "Inpaint images locally using GPU accelerated inpainting pipelines.",
-        "display_name": "Local Image Inpaint",
-        "icon": "brush",
-        "tags": [
-          "image",
-          "inpaint",
-          "local",
-          "flux",
-          "diffusion"
-        ]
-      }
-    }
   ],
   "workflows": [
     "workflows/templates/compare_prompts.py",

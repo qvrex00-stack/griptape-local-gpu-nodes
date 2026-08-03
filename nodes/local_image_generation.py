@@ -30,6 +30,12 @@ MODEL_OPTIONS = [
 ]
 
 
+def pil_to_b64(pil_img, fmt="PNG"):
+    buf = io.BytesIO()
+    pil_img.save(buf, format=fmt)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 class LocalImageGeneration(BaseNode):
     """Generate images locally using FLUX.2-klein via local model server."""
 
@@ -159,6 +165,7 @@ class LocalImageGeneration(BaseNode):
         self.parameter_output_values["output"] = None
 
         import requests
+        from PIL import Image
 
         model_id = self.get_parameter_value("model_id_or_path") or MODEL_OPTIONS[0]
         prompt = self.get_parameter_value("prompt") or ""
@@ -182,9 +189,8 @@ class LocalImageGeneration(BaseNode):
             logger.info(f"Server status: {health.json()}")
         except Exception:
             raise RuntimeError(
-                "Model server is not running!\n"
-                "Please start the model server first.\n"
-                "See README.md for instructions."
+                f"Model server is not running!\n"
+                f"Please start: C:\\Foundry\\Griptape\\model_server\\start_server.bat"
             )
 
         payload = {
@@ -199,10 +205,20 @@ class LocalImageGeneration(BaseNode):
             "lora_scale": lora_scale,
         }
 
-        logger.info(f"Sending generate request: {model_id}, {width}x{height}, steps={steps}")
+        logger.info(f"Sending generate request to server: {model_id}, {width}x{height}, steps={steps}")
         try:
-            resp = requests.post(f"{SERVER_URL}/generate", json=payload, timeout=600)
+            resp = requests.post(f"{SERVER_URL}/generate", json=payload, timeout=1800)
             resp.raise_for_status()
+        except requests.exceptions.Timeout:
+            try:
+                requests.post(f"{SERVER_URL}/cancel", timeout=3)
+                logger.warning("Generate timed out - cancel signal sent to model server")
+            except Exception:
+                pass
+            raise RuntimeError(
+                "Model server generate timed out (30min). "
+                "Cancel signal sent to stop GPU processing."
+            )
         except Exception as e:
             raise RuntimeError(f"Server request failed: {e}")
 

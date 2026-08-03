@@ -2,19 +2,18 @@
 
 FLUX.2-klein, FLUX.1-Kontext, LaMa, Real-ESRGAN을 Griptape Nodes에서 로컬 GPU로 실행하기 위한 노드 패키지입니다.
 
+> **Tool 노드 (Depth Extractor, Pose Extractor 등)는 별도 레포를 사용하세요:**
+> [griptape-local-gpu-tool](https://github.com/qvrex00-stack/griptape-local-gpu-tool)
+
 ## 포함된 노드
 
-| 노드 | 라이브러리 | 설명 |
-|------|-----------|------|
-| **Local Image Generation** | Local GPU Model Server | FLUX.2-klein으로 이미지 생성 (Txt2Img / Img2Img) |
-| **Local Image Inpaint** | Local GPU Model Server | FLUX.2-klein으로 인페인팅 (마스크 영역 교체) |
-| **Local Image Kontext** | Local GPU Model Server | FLUX.1-Kontext-dev로 레퍼런스 이미지 스타일 유지 편집 |
-| **Local Object Remover** | Local GPU Model Server | LaMa AI로 오브젝트 제거 (프롬프트 불필요) |
-| **Image Upscaler** | Local GPU Model Server | Real-ESRGAN으로 이미지 업스케일 (2x / 4x) |
-| **Depth Extractor** | Local GPU Tools | Depth Anything V2로 깊이맵 추출 |
-| **Pose Extractor** | Local GPU Tools | DWPose/OpenPose로 포즈 스켈레톤 추출 |
-| **Pose Smoothing** | Local GPU Tools | 비디오 포즈 키포인트 스무딩 |
-| **Blend Videos** | Local GPU Tools | Depth+Pose 비디오 블렌딩 |
+| 노드 | 설명 |
+|------|------|
+| **Local Image Generation** | FLUX.2-klein으로 이미지 생성 (Txt2Img / Img2Img) |
+| **Local Image Inpaint** | FLUX.2-klein으로 인페인팅 (마스크 영역 교체) |
+| **Local Image Kontext** | FLUX.1-Kontext-dev로 레퍼런스 이미지 스타일 유지 편집 |
+| **Local Object Remover** | LaMa AI로 오브젝트 제거 (프롬프트 불필요) |
+| **Image Upscaler** | Real-ESRGAN으로 이미지 업스케일 (2x / 4x) |
 
 ## 아키텍처
 
@@ -22,12 +21,14 @@ FLUX.2-klein, FLUX.1-Kontext, LaMa, Real-ESRGAN을 Griptape Nodes에서 로컬 G
 Griptape Desktop
 └── Node (HTTP 요청만)
         ↓
-    Model Server  (FastAPI, port 8088)   ← FLUX, LaMa, Real-ESRGAN, Kontext
-    Tool Server   (FastAPI, port 8089)   ← Depth, Pose 추출
-    Video Server  (FastAPI, port 8090)   ← Wan2.1 비디오 생성
+    Model Server (FastAPI, port 8088)
+        ├── FLUX.2-klein (GPU)   — /generate, /inpaint
+        ├── LaMa (GPU)           — /remove
+        ├── Real-ESRGAN (GPU)    — /upscale
+        └── FLUX.1-Kontext (GPU) — /kontext
 ```
 
-각 서버가 독립된 `.venv`로 실행되어 패키지 충돌 없이 안정적으로 동작합니다.
+Griptape와 모델이 별도 프로세스 + 별도 `.venv`로 실행되어 torch 버전 충돌 없이 안정적으로 동작합니다.
 
 ---
 
@@ -35,7 +36,7 @@ Griptape Desktop
 
 - **OS**: Windows 10/11
 - **Python**: 3.12
-- **GPU**: NVIDIA GPU 권장 (RTX 5090 Blackwell 최적화)
+- **GPU**: NVIDIA GPU 권장
   - RTX 5000 series (Blackwell sm_120): CUDA 12.8 Nightly PyTorch 자동 설치
   - RTX 4000/3000 series: CUDA 12.1 stable PyTorch 자동 설치
 - **VRAM**: 최소 8GB (FLUX Klein 4B 기준), 24GB 권장 (Kontext int8 양자화)
@@ -72,7 +73,6 @@ python install.py --griptape-dir "C:\Foundry\Griptape"
 2. **Settings → Libraries → Add Library** 에서 등록:
    ```
    <griptape_dir>\libraries\griptape-nodes-library-model-server
-   <griptape_dir>\libraries\griptape-nodes-library-tools
    ```
 3. **Griptape 재시작**
 
@@ -82,7 +82,7 @@ python install.py --griptape-dir "C:\Foundry\Griptape"
 
 | 엔드포인트 | 설명 |
 |-----------|------|
-| `GET  /health`  | 서버 상태, 로드된 모델, busy 여부 확인 |
+| `GET  /health`   | 서버 상태, 로드된 모델, busy 여부 확인 |
 | `POST /generate` | FLUX.2-klein 이미지 생성 (Txt2Img / Img2Img) |
 | `POST /inpaint`  | FLUX.2-klein 인페인팅 |
 | `POST /remove`   | LaMa 오브젝트 제거 |
@@ -103,7 +103,7 @@ python install.py --griptape-dir "C:\Foundry\Griptape"
 | `RealESRGAN_x2plus` | 2x | 일반 사진 (빠름) |
 
 - 모델 가중치 첫 실행 시 자동 다운로드 (GitHub releases, ~67MB)
-- `tile_size=512`, `tile_pad=32` 기본 설정으로 타일 이음매 없음
+- `tile_pad=32` 기본값으로 타일 이음매 없음
 - GPU fp16 추론, 5분 미사용 시 자동 CPU 언로드
 
 ---
@@ -119,11 +119,12 @@ python install.py --griptape-dir "C:\Foundry\Griptape"
 ## 수동 서버 실행
 
 ```powershell
-# Model Server
 & "C:\Foundry\Griptape\model_server\.venv\Scripts\python.exe" "C:\Foundry\Griptape\model_server\server.py"
+```
 
-# Tool Server
-& "C:\Foundry\Griptape\tool_server\.venv\Scripts\python.exe" "C:\Foundry\Griptape\tool_server\server.py"
+서버 상태 확인:
+```
+http://127.0.0.1:8088/health
 ```
 
 ---
@@ -151,7 +152,7 @@ uv pip install --python "C:\Foundry\Griptape\model_server\.venv\Scripts\python.e
 | 날짜 | 버전 | 내용 |
 |------|------|------|
 | 2026-07-21 | v1.0 | 초기 구축 (FLUX.2-klein + LaMa) |
-| 2026-07-28 | v1.1 | `/cancel` 엔드포인트, 취소 콜백, Tool Server (Depth/Pose) 추가 |
+| 2026-07-28 | v1.1 | `/cancel` 엔드포인트, 취소 콜백 추가 |
 | 2026-08-01 | v1.2 | FLUX.1-Kontext-dev (`/kontext`) 추가, int8 양자화 |
 | 2026-08-03 | v1.3 | Real-ESRGAN (`/upscale`) 추가 — torch only 구현, 2x/4x 지원 |
 

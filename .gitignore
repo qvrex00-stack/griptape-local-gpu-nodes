@@ -4,7 +4,13 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Model cache (HuggingFace)
+# Model weights
+*.pth
+*.safetensors
+*.ckpt
+*.bin
+
+# Model cache
 .cache/
 
 # OS
@@ -17,3 +23,12 @@ Thumbs.db
 
 # Logs
 *.log
+
+# 임시 스크립트
+git_push.py
+push.bat
+
+# Tool 레포 소속 파일 (griptape-local-gpu-tool 에서 관리)
+tool_server/
+nodes/tools/
+griptape_nodes_library.json

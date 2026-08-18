@@ -96,7 +96,8 @@ python install.py --griptape-dir "C:\Foundry\Griptape"
 
 FLUX.1-Kontext-dev 모델을 활용하여 원본 이미지의 레퍼런스 스타일을 유지하면서 편집을 수행하는 예제 워크플로우([fluxkontext.py](workflows/fluxkontext.py))입니다.
 
-전체 워크플로우 개요는 [여기](workflows/fluxkontext_overview.png)에서 확인하실 수 있습니다.
+* **전체 워크플로우 개요**: [여기](workflows/fluxkontext_overview.png)에서 확인하실 수 있습니다.
+* **이미지 출처**: 본 예제에 사용된 모든 입력(원본) 이미지는 [Pixabay](https://pixabay.com/)의 상업적 이용 가능 프리 라이선스 이미지를 사용했습니다.
 
 ### 각 그룹별 테스트 목적 및 결과 예시
 

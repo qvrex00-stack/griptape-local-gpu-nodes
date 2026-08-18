@@ -92,6 +92,59 @@ python install.py --griptape-dir "C:\Foundry\Griptape"
 
 ---
 
+## Local Image Kontext 사용 예제 (Flux.1-Kontext)
+
+FLUX.1-Kontext-dev 모델을 활용하여 원본 이미지의 레퍼런스 스타일을 유지하면서 편집을 수행하는 예제 워크플로우([fluxkontext.py](workflows/fluxkontext.py))입니다.
+
+전체 워크플로우 개요는 [여기](workflows/fluxkontext_overview.png)에서 확인하실 수 있습니다.
+
+### 각 그룹별 테스트 목적 및 결과 예시
+
+#### 1. Group (인페인팅 테스트)
+* **설명**: 입력된 이미지의 일부만 변형 및 생성하는 테스트 (고양이 머리에 마녀 모자를 자연스럽게 씌우기)
+* **비교**:
+  
+  | 원본 이미지 | 결과 이미지 (마녀 모자 추가) |
+  | :---: | :---: |
+  | ![du_q90_hm.jpg](workflows/assets/du_q90_hm.jpg) | ![kontext_output_v020.png](workflows/assets/kontext_output_v020.png) |
+
+#### 2. Group_1 (캐릭터 유지 동작 변경 테스트)
+* **설명**: 입력된 이미지의 캐릭터 스타일과 디테일을 그대로 유지한 채로 동작을 변경하는 테스트
+  - (테스트 A: 마녀 모자 쓴 고양이 기지개 켜기)
+  - (테스트 B: 인물 동양화 걷는 포즈로 변경)
+* **비교**:
+
+  | 원본 이미지 | 결과 이미지 (포즈 변경) |
+  | :---: | :---: |
+  | ![kontext_output_v020.png](workflows/assets/kontext_output_v020.png) | ![kontext_output_v021.png](workflows/assets/kontext_output_v021.png) |
+  | ![whyxing-chinese-painting-10006608_640.png](workflows/assets/whyxing-chinese-painting-10006608_640.png) | ![kontext_output_v022.png](workflows/assets/kontext_output_v022.png) |
+
+#### 3. Group_2 (색상 정밀 변경 테스트)
+* **설명**: 입력된 이미지의 구도와 스타일은 완전히 유지하면서, 특정 대상의 색상만 정확하게 변경하는 테스트 (파란 장미를 빨간 장미로 변경)
+* **비교**:
+
+  | 원본 이미지 | 결과 이미지 (빨간 장미로 변경) |
+  | :---: | :---: |
+  | ![bjarstin-rose-9917575_640.jpg](workflows/assets/bjarstin-rose-9917575_640.jpg) | ![kontext_output_v023.png](workflows/assets/kontext_output_v023.png) |
+
+#### 4. Group_3 (컬러 복원 테스트)
+* **설명**: 흑백 이미지의 구도와 디테일을 유지하면서 자연스러운 컬러를 복원(흑백 -> 컬러)하는 테스트
+* **비교**:
+
+  | 원본 이미지 | 결과 이미지 (컬러 복원) |
+  | :---: | :---: |
+  | ![myrichagnon-concert-10226175_640.jpg](workflows/assets/myrichagnon-concert-10226175_640.jpg) | ![kontext_output_v025.png](workflows/assets/kontext_output_v025.png) |
+
+#### 5. Group_4 (인물 시선/각도 변경 테스트)
+* **설명**: 측면을 바라보고 있는 인물 사진을 정면을 바라보며 미소 짓도록 각도를 변형하는 테스트
+* **비교**:
+
+  | 원본 이미지 | 결과 이미지 (정면 시선 및 미소) |
+  | :---: | :---: |
+  | ![ghostw1997-aodai-6004289_640.jpg](workflows/assets/ghostw1997-aodai-6004289_640.jpg) | ![kontext_output_v026.png](workflows/assets/kontext_output_v026.png) |
+
+---
+
 ## Real-ESRGAN 업스케일
 
 **외부 패키지 없이 torch만으로 구현** (`basicsr`, `realesrgan` 설치 불필요)

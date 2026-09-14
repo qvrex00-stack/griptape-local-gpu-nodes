@@ -55,6 +55,7 @@ class DepthExtractor(BaseNode):
         self.add_parameter(ParameterVideo(name="input_video", tooltip="Source video (optional if using image)", allowed_modes={ParameterMode.INPUT, ParameterMode.PROPERTY}))
         self.add_parameter(ParameterString(name="model_size", default_value="small", tooltip="Model size: small(fastest), base, large(best quality)", allow_output=False, traits={Options(choices=["small", "base", "large"])}))
         self.add_parameter(ParameterBool(name="colorize", default_value=True, tooltip="True = colorized (INFERNO), False = grayscale", allow_output=False))
+        self.add_parameter(ParameterBool(name="global_normalize", default_value=True, tooltip="[Video only] True = 전체 프레임 global min/max로 정규화 → 플리커 방지. False = 프레임별 개별 정규화.", allow_output=False))
         self.add_parameter(ParameterImage(name="output_image", tooltip="Depth map (when image input)", allowed_modes={ParameterMode.OUTPUT, ParameterMode.PROPERTY}, settable=False, pulse_on_run=True))
         self.add_parameter(ParameterVideo(name="output_video", tooltip="Depth video (when video input)", allowed_modes={ParameterMode.OUTPUT, ParameterMode.PROPERTY}, settable=False, pulse_on_run=True))
 
@@ -73,6 +74,8 @@ class DepthExtractor(BaseNode):
         model_size = self.get_parameter_value("model_size") or "small"
         colorize = self.get_parameter_value("colorize")
         if colorize is None: colorize = True
+        global_normalize = self.get_parameter_value("global_normalize")
+        if global_normalize is None: global_normalize = True
 
         if not image_param and not video_param:
             raise ValueError("input_image or input_video is required.")
@@ -89,8 +92,8 @@ class DepthExtractor(BaseNode):
 
         if video_param:
             video_path = resolve_file_path(video_param)
-            payload = {"video_path": video_path, "model_size": model_size, "colorize": colorize}
-            logger.info(f"Depth video: {video_path}, model={model_size}")
+            payload = {"video_path": video_path, "model_size": model_size, "colorize": colorize, "global_normalize": global_normalize}
+            logger.info(f"Depth video: {video_path}, model={model_size}, global_normalize={global_normalize}")
             try:
                 resp = requests.post(f"{TOOL_SERVER_URL}/depth_video", json=payload, timeout=1800)
                 resp.raise_for_status()

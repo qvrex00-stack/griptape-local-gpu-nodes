@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import base64
 import io
@@ -7,7 +7,7 @@ import random
 from typing import Any
 
 from griptape.artifacts import ImageUrlArtifact
-from griptape_nodes.exe_types.core_types import ParameterMode
+from griptape_nodes.exe_types.core_types import ParameterMode, ControlParameterInput, ControlParameterOutput
 from griptape_nodes.exe_types.node_types import AsyncResult, BaseNode
 from griptape_nodes.exe_types.param_components.project_file_parameter import ProjectFileParameter
 from griptape_nodes.exe_types.param_types.parameter_bool import ParameterBool
@@ -59,6 +59,20 @@ class LocalImageKontext(BaseNode):
             "FLUX.1-Kontext-dev: reference image + prompt -> style-consistent image. "
             "Supports illustration, 3D render, photo."
         )
+
+        flow_in = ControlParameterInput(
+            name="exec_in",
+            tooltip="Input flow for looping/sequencing"
+        )
+        flow_in.ui_options = {"display_name": "Flow In"}
+        self.add_parameter(flow_in)
+
+        flow_out = ControlParameterOutput(
+            name="exec_out",
+            tooltip="Output flow for looping/sequencing"
+        )
+        flow_out.ui_options = {"display_name": "Flow Out"}
+        self.add_parameter(flow_out)
 
         self.add_parameter(
             ParameterImage(
@@ -128,7 +142,11 @@ class LocalImageKontext(BaseNode):
             ParameterInt(
                 name="width",
                 default_value=0,
-                tooltip="Output width (0 = keep reference image size)",
+                tooltip=(
+                    "Output width (0 = Auto Resize to Optimal Bucket)\n"
+                    "FLUX is trained up to 1MP and auto-snaps to best resolutions.\n"
+                    "Examples: 1024x1024 (1:1), 832x1248 (2:3), 1248x832 (3:2), 768x1344 (9:16)"
+                ),
                 allow_output=False,
                 traits={Clamp(min_val=0, max_val=2048)},
             )
@@ -137,7 +155,10 @@ class LocalImageKontext(BaseNode):
             ParameterInt(
                 name="height",
                 default_value=0,
-                tooltip="Output height (0 = keep reference image size)",
+                tooltip=(
+                    "Output height (0 = Auto Resize to Optimal Bucket)\n"
+                    "Leave as 0 for optimal quality and composition."
+                ),
                 allow_output=False,
                 traits={Clamp(min_val=0, max_val=2048)},
             )
@@ -188,7 +209,6 @@ class LocalImageKontext(BaseNode):
         guidance        = self.get_parameter_value("guidance_scale") or 3.5
         width           = self.get_parameter_value("width") or 0
         height          = self.get_parameter_value("height") or 0
-        randomize       = self.get_parameter_value("randomize_seed")
         seed            = self.get_parameter_value("seed") or 42
 
         if strength is None:
@@ -198,9 +218,6 @@ class LocalImageKontext(BaseNode):
             raise ValueError("reference_image is required.")
         if not prompt:
             raise ValueError("prompt is required.")
-        if randomize:
-            seed = random.randint(0, 2**32 - 1)
-            self.set_parameter_value("seed", seed)
 
         try:
             requests.get(f"{SERVER_URL}/health", timeout=3)
@@ -259,3 +276,14 @@ class LocalImageKontext(BaseNode):
         self.set_parameter_value("output", url_artifact)
         self.publish_update_to_parameter("output", url_artifact)
         logger.info(f"Kontext success: {saved.name} (seed={result['seed_used']})")
+
+    def validate_before_workflow_run(self) -> list[Exception] | None:
+        if self.get_parameter_value("randomize_seed"):
+            import random
+            self.set_parameter_value("seed", random.randint(0, 2**32 - 1))
+        if hasattr(super(), "validate_before_workflow_run"):
+            return super().validate_before_workflow_run()
+        return None
+
+    def get_next_control_output(self):
+        return self.get_parameter_by_name("exec_out")

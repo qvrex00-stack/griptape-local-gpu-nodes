@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import base64
 import io
@@ -7,7 +7,7 @@ import random
 from typing import Any
 
 from griptape.artifacts import ImageUrlArtifact
-from griptape_nodes.exe_types.core_types import ParameterGroup, ParameterMode
+from griptape_nodes.exe_types.core_types import ParameterGroup, ParameterMode, ControlParameterInput, ControlParameterOutput
 from griptape_nodes.exe_types.node_types import AsyncResult, BaseNode
 from griptape_nodes.exe_types.param_components.project_file_parameter import ProjectFileParameter
 from griptape_nodes.exe_types.param_types.parameter_bool import ParameterBool
@@ -43,6 +43,20 @@ class LocalImageGeneration(BaseNode):
         super().__init__(name, metadata)
         self.category = "Image Nodes"
         self.description = "Generate images locally using FLUX.2-klein (via local model server)."
+
+        flow_in = ControlParameterInput(
+            name="exec_in",
+            tooltip="Input flow for looping/sequencing"
+        )
+        flow_in.ui_options = {"display_name": "Flow In"}
+        self.add_parameter(flow_in)
+
+        flow_out = ControlParameterOutput(
+            name="exec_out",
+            tooltip="Output flow for looping/sequencing"
+        )
+        flow_out.ui_options = {"display_name": "Flow Out"}
+        self.add_parameter(flow_out)
 
         self.add_parameter(
             ParameterImage(
@@ -172,14 +186,9 @@ class LocalImageGeneration(BaseNode):
         steps = self.get_parameter_value("num_inference_steps") or 8
         width = self.get_parameter_value("width") or 1024
         height = self.get_parameter_value("height") or 1024
-        randomize = self.get_parameter_value("randomize_seed") or False
         seed = self.get_parameter_value("seed") or 42
         lora_path = self.get_parameter_value("lora_path") or ""
         lora_scale = self.get_parameter_value("lora_scale") or 0.8
-
-        if randomize:
-            seed = random.randint(0, 2**32 - 1)
-            self.set_parameter_value("seed", seed)
 
         if not prompt:
             raise ValueError("Prompt is required.")
@@ -234,3 +243,14 @@ class LocalImageGeneration(BaseNode):
         self.set_parameter_value("output", url_artifact)
         self.publish_update_to_parameter("output", url_artifact)
         logger.info(f"Generation success: {saved.name} (seed={seed_used})")
+
+    def validate_before_workflow_run(self) -> list[Exception] | None:
+        if self.get_parameter_value("randomize_seed"):
+            import random
+            self.set_parameter_value("seed", random.randint(0, 2**32 - 1))
+        if hasattr(super(), "validate_before_workflow_run"):
+            return super().validate_before_workflow_run()
+        return None
+
+    def get_next_control_output(self):
+        return self.get_parameter_by_name("exec_out")
